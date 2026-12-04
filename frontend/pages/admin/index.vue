@@ -24,7 +24,7 @@ const maxTop = computed(() => Math.max(1, ...(s.value?.topEvents.map((t: any) =>
         <p v-if="!s.topEvents.length" class="muted">Sin datos todavía.</p>
         <div v-for="t in s.topEvents" :key="t.id" class="bar-row"><span class="bar-label">{{ t.name }}</span><div class="bar"><i :style="{ width: (t.tickets / maxTop) * 100 + '%' }" /></div><span>{{ t.tickets }}</span></div>
       </div>
-      <p class="muted" style="margin-top: 1rem">La moderación de comentarios se hace desde el detalle de cada evento (botones Ocultar/Eliminar).</p>
+      <p class="muted" style="margin-top: 1rem">Consulte eventos, reservaciones y usuarios desde el menú, y modere comentarios en la sección Moderación.</p>
     </template>
   </div>
 </template>

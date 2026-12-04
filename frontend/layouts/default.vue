@@ -18,7 +18,10 @@ const { user, logout } = useAuth()
           </template>
           <template v-if="user?.role === 'administrator'">
             <NuxtLink to="/admin">Administración</NuxtLink>
+            <NuxtLink to="/admin/events">Eventos</NuxtLink>
+            <NuxtLink to="/admin/reservations">Reservaciones</NuxtLink>
             <NuxtLink to="/admin/users">Usuarios</NuxtLink>
+            <NuxtLink to="/admin/comments">Moderación</NuxtLink>
             <NuxtLink to="/admin/categories">Categorías</NuxtLink>
           </template>
         </nav>
