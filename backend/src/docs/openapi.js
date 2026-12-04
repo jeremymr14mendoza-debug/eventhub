@@ -92,6 +92,9 @@ module.exports = {
     '/stats/organizer': { get: op('Dashboards', 'Dashboard del organizador', { auth: true, roles: 'organizer' }) },
     '/stats/admin': { get: op('Dashboards', 'Dashboard administrativo', { auth: true, roles: 'administrator' }) },
     '/admin/users': { get: op('Administración', 'Listar usuarios', { auth: true, roles: 'administrator', params: [...pageQ, { name: 'role', in: 'query', schema: s }, { name: 'q', in: 'query', schema: s }] }) },
+    '/admin/events': { get: op('Administración', 'Consultar todos los eventos (cualquier estado y organizador)', { auth: true, roles: 'administrator', params: [...pageQ, { name: 'status', in: 'query', schema: s }, { name: 'q', in: 'query', schema: s }, { name: 'organizer', in: 'query', schema: s }] }) },
+    '/admin/reservations': { get: op('Administración', 'Consultar todas las reservaciones', { auth: true, roles: 'administrator', params: [...pageQ, { name: 'status', in: 'query', schema: s }, { name: 'event', in: 'query', schema: s }] }) },
+    '/admin/comments': { get: op('Administración', 'Listar comentarios para moderación (incluye ocultos)', { auth: true, roles: 'administrator', params: [...pageQ, { name: 'hidden', in: 'query', schema: s }, { name: 'event', in: 'query', schema: s }] }) },
     '/admin/users/{id}': { patch: op('Administración', 'Cambiar rol / activar-desactivar usuario', { auth: true, roles: 'administrator', params: [idParam], body: json({ role: s, active: { type: 'boolean' } }) }) },
 
     '/internal/events/{id}/report-data': { get: op('Interno', 'Datos del evento para la Lambda', { auth: 'internal', params: [idParam] }) },

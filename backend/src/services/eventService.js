@@ -125,4 +125,4 @@ async function cancel(user, id) {
 
 const createImageUpload = (user, contentType) => storage.createImageUploadUrl(user.id, contentType);
 
-module.exports = { listPublic, listMine, getById, create, update, publish, cancel, createImageUpload, loadOwned, isOwnerOrAdmin };
+module.exports = { toDTO, listPublic, listMine, getById, create, update, publish, cancel, createImageUpload, loadOwned, isOwnerOrAdmin };

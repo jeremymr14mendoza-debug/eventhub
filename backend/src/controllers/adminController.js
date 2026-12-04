@@ -4,6 +4,7 @@ const categories = require('../services/categoryService');
 const comments = require('../services/commentService');
 const stats = require('../services/statsService');
 const reports = require('../services/reportService');
+const adminService = require('../services/adminService');
 
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
@@ -12,6 +13,10 @@ exports.listUsers = asyncHandler(async (req, res) => {
   res.json({ success: true, data: items, meta });
 });
 exports.updateUser = asyncHandler(async (req, res) => ok(res, await users.update(req.user, req.params.id, req.body)));
+const paged = (res, { items, meta }) => res.json({ success: true, data: items, meta });
+exports.adminEvents = asyncHandler(async (req, res) => paged(res, await adminService.listEvents(req.validatedQuery)));
+exports.adminReservations = asyncHandler(async (req, res) => paged(res, await adminService.listReservations(req.validatedQuery)));
+exports.adminComments = asyncHandler(async (req, res) => paged(res, await adminService.listComments(req.validatedQuery)));
 exports.adminStats = asyncHandler(async (_req, res) => ok(res, await stats.adminDashboard()));
 exports.organizerStats = asyncHandler(async (req, res) => ok(res, await stats.organizerDashboard(req.user.id)));
 

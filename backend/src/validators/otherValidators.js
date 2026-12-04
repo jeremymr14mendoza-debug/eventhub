@@ -11,6 +11,9 @@ module.exports = {
   category: { body: z.object({ name: z.string().trim().min(2).max(60), description: z.string().trim().max(300).optional() }) },
   userList: { query: z.object({ ...paging, role: z.enum(['administrator', 'organizer', 'attendee']).optional(), q: z.string().max(100).optional() }) },
   userUpdate: { body: z.object({ role: z.enum(['administrator', 'organizer', 'attendee']).optional(), active: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, 'Sin cambios') },
+  adminEvents: { query: z.object({ ...paging, status: z.enum(['draft', 'published', 'cancelled']).optional(), q: z.string().max(100).optional(), organizer: objectId.optional() }) },
+  adminReservations: { query: z.object({ ...paging, status: z.enum(['confirmed', 'cancelled']).optional(), event: objectId.optional() }) },
+  adminComments: { query: z.object({ ...paging, hidden: z.enum(['true', 'false']).optional(), event: objectId.optional() }) },
   reportCreate: { body: z.object({ format: z.enum(['csv', 'pdf']).default('csv') }) },
   internalRegister: {
     body: z.object({

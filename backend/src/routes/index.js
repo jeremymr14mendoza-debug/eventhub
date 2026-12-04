@@ -70,6 +70,9 @@ router.get('/stats/admin', authenticate, authorize(ADMIN), admin.adminStats);
 
 // ---------- Administración de usuarios ----------
 router.get('/admin/users', authenticate, authorize(ADMIN), validate(ov.userList), admin.listUsers);
+router.get('/admin/events', authenticate, authorize(ADMIN), validate(ov.adminEvents), admin.adminEvents);
+router.get('/admin/reservations', authenticate, authorize(ADMIN), validate(ov.adminReservations), admin.adminReservations);
+router.get('/admin/comments', authenticate, authorize(ADMIN), validate(ov.adminComments), admin.adminComments);
 router.patch('/admin/users/:id', authenticate, authorize(ADMIN), validate(withId(ov.userUpdate)), admin.updateUser);
 
 // ---------- Internos (solo las Lambdas de AWS, con secreto compartido) ----------
