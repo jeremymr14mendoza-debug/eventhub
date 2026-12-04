@@ -1,0 +1,10 @@
+{
+  "name": "eventhub-lambda-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:fn": "npm --prefix functions install",
+    "test": "node --test test/lambda.test.js"
+  }
+}

@@ -1,0 +1,3 @@
+.aws-sam
+samconfig.toml.bak
+node_modules

@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: EventHub - Lambdas de reportes, API Gateway (HTTP API), S3 y tareas programadas (EventBridge Scheduler)
+
+Parameters:
+  BackendUrl:
+    Type: String
+    Description: URL pública del backend Express, sin "/" final (ej. https://eventhub-api.onrender.com)
+  InternalSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Secreto compartido con el backend (variable INTERNAL_SECRET). Mínimo 24 caracteres.
+  FrontendOrigin:
+    Type: String
+    Description: Origen del frontend para CORS del bucket (ej. https://eventhub.pages.dev)
+    Default: http://localhost:3001
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 29
+    Environment:
+      Variables:
+        BACKEND_URL: !Ref BackendUrl
+        INTERNAL_SECRET: !Ref InternalSecret
+        BUCKET: !Ref FilesBucket
+
+Resources:
+  # ---- Almacenamiento (S3, privado) ----
+  FilesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub eventhub-files-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, PUT]
+            AllowedOrigins: [!Ref FrontendOrigin, 'http://localhost:3001']
+            AllowedHeaders: ['*']
+            MaxAge: 3600
+
+  # ---- API Gateway (HTTP API) ----
+  ReportsApi:
+    Type: AWS::Serverless::HttpApi
+
+  # ---- Función serverless: genera reportes CSV/PDF ----
+  ReportsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: reports.handler
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref FilesBucket }
+      Events:
+        CreateReport:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ReportsApi, Path: /reports, Method: POST }
+        Health:
+          Type: HttpApi
+          Properties: { ApiId: !Ref ReportsApi, Path: /health, Method: GET }
+
+  # ---- Cron 1: reporte diario 11:00 PM (hora de Costa Rica) ----
+  DailyReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: daily.handler
+      Timeout: 300
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref FilesBucket }
+      Events:
+        EveryNight:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 23 * * ? *)
+            ScheduleExpressionTimezone: America/Costa_Rica
+
+  # ---- Cron 2: recordatorios 8:00 AM (hora de Costa Rica) ----
+  RemindersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: reminders.handler
+      Timeout: 120
+      Events:
+        EveryMorning:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 8 * * ? *)
+            ScheduleExpressionTimezone: America/Costa_Rica
+
+  # ---- Usuario IAM para el backend (S3 + SES). Las llaves se crean a mano en la consola. ----
+  BackendUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: eventhub-backend
+      Policies:
+        - PolicyName: eventhub-backend-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub '${FilesBucket.Arn}/*'
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: '*'
+
+Outputs:
+  ReportsApiUrl:
+    Description: Poner en el backend como REPORTS_API_URL
+    Value: !GetAtt ReportsApi.ApiEndpoint
+  BucketName:
+    Description: Poner en el backend como S3_BUCKET
+    Value: !Ref FilesBucket
