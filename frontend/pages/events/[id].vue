@@ -3,6 +3,7 @@ const route = useRoute(); const api = useApi(); const { user } = useAuth()
 const id = route.params.id as string
 const event = ref<any>(null); const comments = ref<any[]>([]); const cMeta = ref<any>(null); const cPage = ref(1)
 const quantity = ref(1); const error = ref(''); const info = ref(''); const busy = ref(false)
+const editingId = ref(''); const edit = reactive({ rating: 5, text: '' })
 const review = reactive({ rating: 5, text: '' }); const reviewMsg = ref(''); const reviewErr = ref('')
 
 async function loadEvent() {
@@ -30,6 +31,12 @@ async function sendReview() {
 }
 async function moderate(c: any) { await api.patch(`/comments/${c.id}/moderate`, { hidden: !c.hidden }); await Promise.all([loadEvent(), loadComments()]) }
 async function removeComment(c: any) { if (confirm('¿Eliminar comentario?')) { await api.del(`/comments/${c.id}`); await Promise.all([loadEvent(), loadComments()]) } }
+function startEdit(c: any) { editingId.value = c.id; edit.rating = c.rating; edit.text = c.text || '' }
+async function saveEdit(c: any) {
+  reviewErr.value = ''
+  try { await api.put(`/comments/${c.id}`, { rating: edit.rating, text: edit.text }); editingId.value = ''; await Promise.all([loadEvent(), loadComments()]) }
+  catch (e: any) { reviewErr.value = errorMessage(e) }
+}
 function goC(p: number) { cPage.value = p; loadComments() }
 
 const canReserve = computed(() => event.value?.status === 'published' && event.value.availableSpots > 0 && new Date(event.value.date) > new Date())
@@ -84,7 +91,18 @@ onMounted(async () => { await loadEvent(); if (event.value) loadComments() })
           <b>{{ c.user.name }} <span class="stars">{{ '★'.repeat(c.rating) }}</span> <span v-if="c.hidden" class="badge cancelled">oculto</span></b>
           <span class="muted">{{ formatDate(c.createdAt) }}</span>
         </div>
-        <p style="margin: .4rem 0 0">{{ c.text }}</p>
+        <template v-if="editingId === c.id">
+          <div class="row" style="margin-top: .5rem">
+            <select v-model.number="edit.rating" style="width: 130px"><option v-for="n in 5" :key="n" :value="n">{{ '★'.repeat(n) }}</option></select>
+            <input v-model="edit.text" maxlength="1000" style="flex: 1; min-width: 200px" />
+            <button class="btn small" @click="saveEdit(c)">Guardar</button><button class="btn secondary small" @click="editingId = ''">Cancelar</button>
+          </div>
+        </template>
+        <p v-else style="margin: .4rem 0 0">{{ c.text }}</p>
+        <div v-if="user && c.user.id === user.id && editingId !== c.id" class="row" style="margin-top: .5rem">
+          <button class="btn secondary small" @click="startEdit(c)">Editar</button>
+          <button class="btn danger small" @click="removeComment(c)">Eliminar</button>
+        </div>
         <div v-if="user?.role === 'administrator'" class="row" style="margin-top: .5rem">
           <button class="btn secondary small" @click="moderate(c)">{{ c.hidden ? 'Mostrar' : 'Ocultar' }}</button>
           <button class="btn danger small" @click="removeComment(c)">Eliminar</button>
