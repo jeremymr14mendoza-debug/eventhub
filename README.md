@@ -2,6 +2,20 @@
 
 Proyecto Final (40 %). Backend **Node.js + Express + MongoDB (Mongoose)**, frontend **Nuxt 3 / Vue 3**, y servicios cloud sobre **AWS (Lambda, API Gateway HTTP API, S3, EventBridge Scheduler, SES)** + **Google OAuth 2.0**.
 
+## 🌐 Aplicación desplegada
+
+| Componente | URL / recurso |
+|---|---|
+| **Frontend (Netlify)** | https://eventhub-29o3.netlify.app |
+| **Backend API (Render)** | https://eventhub-api-fouk.onrender.com/api/v1 |
+| **Documentación de la API (Swagger)** | https://eventhub-api-fouk.onrender.com/docs |
+| **Health check** | https://eventhub-api-fouk.onrender.com/health |
+| **API Gateway → Lambda de reportes** | https://b2wf39yzpb.execute-api.us-east-2.amazonaws.com (`GET /health`, `POST /reports`) |
+| **Base de datos** | MongoDB Atlas, cluster M0, base `eventhub` |
+| **Región de AWS** | `us-east-2` (Ohio) |
+
+> El backend usa el plan gratuito de Render: tras 15 min sin tráfico se suspende y la primera petición tarda ~50 s.
+
 ```
 eventhub/
 ├─ backend/    API REST (Express). 110 pruebas automatizadas (Jest + Supertest)
@@ -89,7 +103,7 @@ Pruebas: `cd backend && npm test` (necesita un MongoDB en `127.0.0.1:27017`; otr
 | Req. | Implementación |
 |---|---|
 | RF-01 Registro/login/Google/logout/sesiones/refresh/verificación | `services/authService.js`, `tokenService.js`, `routes` `/auth/*` |
-| RF-02 Recuperación de contraseña | `forgotPassword` / `resetPassword`: token aleatorio de 32 bytes, solo se guarda su hash, expira en 30 min, **un solo uso** (`findOneAndDelete` atómico), correo real por Resend, cierra todas las sesiones |
+| RF-02 Recuperación de contraseña | `forgotPassword` / `resetPassword`: token aleatorio de 32 bytes, solo se guarda su hash, expira en 30 min, **un solo uso** (`findOneAndDelete` atómico), correo real por Amazon SES, cierra todas las sesiones |
 | RF-03 Roles | `middlewares/authorize.js` (RBAC en rutas) + propiedad en `eventService.loadOwned` |
 | RF-04 Eventos + filtros | `eventService`, `eventRepository.buildPublicFilter` (categoría, fecha, ubicación, precio, texto, orden, paginación) |
 | RF-05 Reservaciones + concurrencia | `reservationService.reserve` + `eventRepository.reserveSpots` (decremento condicional atómico) |
@@ -129,13 +143,38 @@ La condición y el decremento son **una sola operación atómica** de MongoDB: s
 
 **Backend** (`backend/.env.example`): `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `FRONTEND_URL`, `API_PUBLIC_URL`, `CORS_ORIGINS`, `COOKIE_SAMESITE`, `COOKIE_SECURE`, `GOOGLE_CLIENT_ID`, `AWS_REGION`, `S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `EMAIL_PROVIDER`, `EMAIL_FROM`, `REPORTS_API_URL`, `INTERNAL_SECRET` y reglas opcionales.
 **Frontend**: `NUXT_PUBLIC_API_BASE`, `NUXT_PUBLIC_GOOGLE_CLIENT_ID`.
-**Lambdas** (las inyecta `template.yaml`): `BACKEND_URL`, `INTERNAL_SECRET`, `BUCKET`.
+**Lambdas** (configuradas en la consola de Lambda; `template.yaml` las declara igual): `BACKEND_URL`, `INTERNAL_SECRET`, `BUCKET`.
+
+`INTERNAL_SECRET` debe tener **el mismo valor** en Render y en las tres Lambdas; si difieren, los endpoints `/internal/*` responden 401 y los reportes fallan con 502.
 
 ## 5. Despliegue y configuración de servicios
 
-Guía paso a paso (pensada para una sola persona): **`DESPLIEGUE_AWS.md`**.
+Guía paso a paso original (con AWS SAM): **`DESPLIEGUE_AWS.md`**.
 
-## 5.1 Integraciones externas
+### 5.0 Despliegue real en producción
+
+| Pieza | Servicio | Configuración |
+|---|---|---|
+| Base de datos | MongoDB Atlas | Proyecto propio, cluster M0 (AWS), usuario de BD dedicado, acceso de red `0.0.0.0/0` (Render usa IPs dinámicas); seed de administrador y 7 categorías |
+| Backend | Render (Web Service, plan Free) | Root `backend`, build `npm install`, start `npm start`; variables de la sección 4 con `NODE_ENV=production`, `COOKIE_SAMESITE=none`, `COOKIE_SECURE=true`, `AWS_REGION=us-east-2`, `EMAIL_PROVIDER=ses` |
+| Frontend | Netlify | Base `frontend`, build `npm run generate`, publish `dist` (ver nota), variables `NUXT_PUBLIC_API_BASE` y `NUXT_PUBLIC_GOOGLE_CLIENT_ID`; `public/_redirects` para las rutas del SPA |
+| Archivos | Amazon S3 | Bucket privado `eventhub-files-<cuenta>-us-east-2`, cifrado SSE-S3, bloqueo de acceso público, CORS `GET`/`PUT` para el origen de Netlify y `http://localhost:3001` |
+| Serverless | AWS Lambda (Node.js 24.x, arm64) | `eventhub-reports` (`reports.handler`, 512 MB, 29 s), `eventhub-daily` (`daily.handler`, 5 min), `eventhub-reminders` (`reminders.handler`, 2 min); un mismo `.zip` de `lambda/functions` con `node_modules` |
+| API Gateway | HTTP API `eventhub-reports-api` | Rutas `POST /reports` y `GET /health` → `eventhub-reports` (payload 2.0), etapa `$default` con auto-deploy |
+| Cron | EventBridge Scheduler | `eventhub-daily-report`: `cron(0 23 * * ? *)` → `eventhub-daily`; `eventhub-reminders`: `cron(0 8 * * ? *)` → `eventhub-reminders`; zona `America/Costa_Rica`; un rol de ejecución propio por programación |
+| Credenciales del backend | IAM | Usuario `eventhub-backend` sin acceso a consola, con política mínima: `s3:GetObject`/`s3:PutObject` sobre el bucket y `ses:SendEmail` |
+| Correo | Amazon SES (us-east-2) | Remitente verificado; cuenta en modo *sandbox* (solo entrega a direcciones verificadas) |
+| Login con Google | Google Cloud (OAuth 2.0) | Cliente web con orígenes autorizados `https://eventhub-29o3.netlify.app` y `http://localhost:3001` |
+
+### 5.1 Decisiones del despliegue (diferencias con `DESPLIEGUE_AWS.md`)
+
+- **Despliegue manual en lugar de `sam deploy`.** La cuenta de AWS pertenece a una organización cuya *service control policy* deniega `cloudformation:CreateChangeSet`. Como SAM despliega mediante CloudFormation, los recursos se crearon desde la consola con la misma configuración. `lambda/template.yaml` se conserva como **documentación de la infraestructura** (infraestructura como código).
+- **Región `us-east-2` en lugar de `us-east-1`.** El plan gratuito de la cuenta restringe el proyecto a la región Ohio. Todo lo de AWS (S3, Lambda, API Gateway, Scheduler, SES) está en `us-east-2`, y `AWS_REGION` del backend coincide.
+- **Rol de las Lambdas.** La plataforma asigna a las funciones un rol administrado (`PowerUserRole`). En la plantilla cada Lambda tiene solo `S3CrudPolicy` sobre el bucket (mínimo privilegio); en un entorno propio se usaría un rol dedicado.
+- **Publish directory `dist` en Netlify.** Al compilar dentro de Netlify, Nuxt/Nitro selecciona el *preset* `netlify-static`, que genera los archivos en `dist` (en local, el preset genérico usa `.output/public`).
+- **SES en sandbox.** Para las pruebas se verificaron las direcciones destinatarias. Como el remitente es una dirección `@gmail.com` (sin dominio propio con DKIM), algunos proveedores clasifican los correos como spam por la política DMARC.
+
+## 5.2 Integraciones externas
 
 | Integración | Para qué se usa | Dónde está |
 |---|---|---|
@@ -151,9 +190,9 @@ Guía paso a paso (pensada para una sola persona): **`DESPLIEGUE_AWS.md`**.
 | Evidencia | Cómo obtenerla |
 |---|---|
 | Funcionamiento | Capturas de cada rol (asistente, organizador, admin) |
-| Correos | Bandeja con verificación, reset, confirmación y recordatorio |
-| Reportes | Reportes en `/organizer/reports` y archivo descargado |
-| Cron automático | EventBridge → *Scheduler → Schedules* (ejecuciones) y CloudWatch Logs de `DailyReportFunction` (líneas `[cron] reportes diarios…`); correo recibido sin intervención manual |
+| Correos | Bandeja con verificación, recuperación, confirmación, cancelación, recordatorio y aviso de reporte |
+| Reportes | Reportes en `/organizer/reports` (manuales y automáticos) y archivos CSV/PDF descargados |
+| Cron automático | EventBridge → *Scheduler → Programaciones* (`eventhub-daily-report` y `eventhub-reminders`), CloudWatch Logs de `eventhub-daily` (`[cron] reportes diarios generados…`), log de Render con la llamada a `/internal/...` a las 11:00 PM y correo "Su reporte de EventHub está listo" recibido sin intervención manual |
 | Almacenamiento | Consola de S3: carpetas `events/` y `reports/` |
 | Pruebas | `npm test` en backend y worker (captura de la salida verde) |
 
